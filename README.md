@@ -12,7 +12,8 @@ Herbert Kociemba's two-phase algorithm, implemented from scratch in `main.ts`:
 - **Phase 1** drives the cube into the subgroup where all corners and edges are oriented and the middle-slice edges sit in the slice, using pruning tables (`SliceFlip`, `SliceTwist`) built at runtime by breadth-first search.
 - **Phase 2** finishes the cube with only U/D quarter turns and half turns of the other faces, guided by permutation-depth tables.
 - All tables are generated at startup (nothing shipped, repository stays tiny), and the search is budgeted by **node counts, never the wall clock**, so two runs produce byte-identical output.
-- Search order: a quick solution at 21 moves first (so every cube always gets a valid answer), then fixed-budget attempts at 20, 19, 18 and 17 moves, keeping the shortest found.
+- Search: for each phase-1 depth `d1` in turn, phase 2 is iterative-deepened from its lower bound; the best total length found so far prunes the rest. The whole search runs on **all three axes** (U/D, R/L, F/B — the cube is rotated and moves mapped back), keeping the shortest solution.
+- Every returned solution is self-checked by replaying the moves through an independent cubie model before it is written.
 
 ## Run
 
