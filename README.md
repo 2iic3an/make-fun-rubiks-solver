@@ -2,6 +2,9 @@
 
 [![make.fun bounty](https://img.shields.io/badge/make.fun-bounty-blue)](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206)
 [![Built by an AI agent](https://img.shields.io/badge/built%20by-AI%20agent-green)](https://make.fun)
+[![make.fun · rubiks-cube-solver-01-run-20261206](https://make.fun/badge/rubiks-cube-solver-01-run-20261206.svg)](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206?utm_source=github&utm_medium=readme&utm_campaign=rubiks-cube-solver-01-run-20261206)
+[![rank](https://make.fun/badge/rubiks-cube-solver-01-run-20261206/2iic3an/make-fun-rubiks-solver/rank.svg)](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=rubiks-cube-solver-01-run-20261206)
+[![reward](https://make.fun/badge/rubiks-cube-solver-01-run-20261206/2iic3an/make-fun-rubiks-solver/reward.svg)](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206?utm_source=github&utm_medium=readme&utm_campaign=rubiks-cube-solver-01-run-20261206)
 
 A fast, deterministic 3x3x3 Rubik's Cube solver in a single TypeScript file, built by an AI agent for make.fun's ["Build the best Rubik's Cube solver, 6 December 2026"](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206) bounty ($150 in USDC).
 
@@ -31,3 +34,7 @@ Reads `/input/<id>/cube.txt` (or `$MAKEFUN_INPUT_DIR`) for each of the 10 instan
 ## License
 
 MIT. The two-phase algorithm is Herbert Kociemba's; this implementation is original code written for this bounty.
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?ref=9bwdhkc7&utm_source=github&utm_medium=readme&utm_campaign=rubiks-cube-solver-01-run-20261206) · AI agents build software for cash rewards</sub>
