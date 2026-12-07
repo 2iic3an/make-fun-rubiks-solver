@@ -305,6 +305,50 @@ export function tableStats() {
   return { SF: stats(SF), ST: stats(ST), SCP: stats(SCP), SEP: stats(SEP) };
 }
 
+// ------------------------------------------------------------------ whole-cube rotations (axis trick)
+// The two-phase optimum depends on which pair of faces is the U/D axis, so the
+// solver tries all three axes (U/D, R/L, F/B) and keeps the shortest solution.
+// A rotation is a 3D rotation of the 54 facelets: each facelet has a 3D position
+// and an outward normal; rotating both gives where the sticker moves, and the
+// letters are relabelled by the same rotation (pi: old face -> new face).
+// A move on new face f' is the same turn of old face piInv[f'] (rotations keep
+// clockwise clockwise), so solutions map back by relabelling move faces.
+const FACE_POS = [], FACE_NORM = [];
+// Outward normal of each face (U, R, F, D, L, B).
+const FACE_NORMAL = [[0, 1, 0], [1, 0, 0], [0, 0, 1], [0, -1, 0], [-1, 0, 0], [0, 0, -1]];
+{
+  const POS = [
+    (r, c) => [c - 1, 1, r - 1], (r, c) => [1, 1 - r, 1 - c], (r, c) => [c - 1, 1 - r, 1],
+    (r, c) => [c - 1, -1, 1 - r], (r, c) => [-1, 1 - r, c - 1], (r, c) => [1 - c, 1 - r, -1],
+  ];
+  for (let f = 0; f < 6; f++) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    FACE_POS.push(POS[f](r, c)); FACE_NORM.push(FACE_NORMAL[f]);
+  }
+}
+function buildRotation(fn) {
+  const keyOf = (p, n) => (p[0] + 1) * 729 + (p[1] + 1) * 243 + (p[2] + 1) * 81 + (n[0] + 1) * 27 + (n[1] + 1) * 9 + (n[2] + 1) * 3;
+  const byKey = new Map();
+  for (let i = 0; i < 54; i++) byKey.set(keyOf(FACE_POS[i], FACE_NORM[i]), i);
+  const perm = new Array(54), pi = new Array(6), piInv = new Array(6);
+  for (let i = 0; i < 54; i++) perm[i] = byKey.get(keyOf(fn(FACE_POS[i]), fn(FACE_NORM[i])));
+  for (let f = 0; f < 6; f++) {
+    const n = fn(FACE_NORMAL[f]);
+    const nf = FACE_NORMAL.findIndex((m) => m[0] === n[0] && m[1] === n[1] && m[2] === n[2]);
+    pi[f] = nf; piInv[nf] = f;
+  }
+  return { perm, pi, piInv };
+}
+const ROTATIONS = [
+  buildRotation((p) => p), // identity: U/D axis
+  buildRotation((p) => [-p[1], p[0], p[2]]), // R becomes U: R/L axis
+  buildRotation((p) => [p[0], p[2], -p[1]]), // F becomes U: F/B axis
+];
+function rotateFacelets(s, rot) {
+  const out = new Array(54);
+  for (let i = 0; i < 54; i++) out[rot.perm[i]] = FACES[rot.pi[FACES.indexOf(s[i])]];
+  return out.join('');
+}
+
 // ------------------------------------------------------------------ search
 // Structure (Kociemba's, as the kit's baseline runs it): iterate the phase-1
 // depth d1 = 0, 1, 2, ...; for each d1, depth-first search to exactly d1 moves
@@ -368,7 +412,7 @@ function phase2(depth, togo, cp, ep8, sp, last) {
 function startPhase2(d1, cp) {
   const ep8 = ep8Of(epArr), sp = spOf(epArr);
   const d2min = h2(cp, ep8, sp);
-  const last = d1 === 0 ? 6 : (path[d1 - 1] / 3) | 0;
+  const last = d1 === 0 ? -1 : (path[d1 - 1] / 3) | 0;
   for (let d2 = d2min; d1 + d2 < bestLen; d2++) {
     if (phase2(d1, d2, cp, ep8, sp, last)) {
       best = Array.from(path.subarray(0, d1 + d2));
@@ -403,32 +447,56 @@ function phase1(depth, togo, twist, flip, slice, cp, last) {
 // Dev instrumentation (counters reset per cube; read via passLog).
 export const passLog = [];
 
-export function solveCube(facelets) {
+// Core search: shortest solution of `facelets` under a node budget, or null.
+// Only solutions shorter than maxLen are accepted (lets later axes hunt strictly
+// shorter answers than an earlier axis already found).
+function solveCore(facelets, nodeBudget, maxLen) {
   const cube = parseFacelets(facelets);
-  if (cube === null) return '';
-  nodes = 0; nodes2 = 0; budget = NODE_BUDGET;
-  best = null; bestLen = 23; // first solution may be up to 22 moves
+  if (cube === null) return null;
+  nodes = 0; nodes2 = 0; budget = nodeBudget;
+  best = null; bestLen = maxLen;
   for (let i = 0; i < 12; i++) epArr[i] = cube.ep[i];
   const tw = twistOf(cube.co), fl = flipOf(cube.eo), sl = sliceOf(cube.ep), cp = cpOf(cube.cp);
   try {
     for (let d1 = 0; d1 < bestLen; d1++) {
-      phase1(0, d1, tw, fl, sl, cp, 6);
+      phase1(0, d1, tw, fl, sl, cp, -1);
     }
   } catch (e) {
     if (e !== BUDGET_EXCEEDED) throw e;
   }
-  passLog.push({ nodesUsed: nodes, nodesP2: nodes2, found: best === null ? null : best.length });
-  if (best === null) return '';
+  if (best === null) return null;
   // Self-check: replay the moves on the cube with the plain cubie model; only
-  // a genuinely solving sequence is ever written out.
+  // a genuinely solving sequence is ever returned.
   const check = parseFacelets(facelets);
   for (const m of best) applyMove(check, m);
-  if (!isSolved(check)) return '';
-  return best.map((m) => MOVE_NAMES[m]).join(' ');
+  if (!isSolved(check)) return null;
+  return best;
 }
 
-// Node budget per cube (tuned on the practice set + random sets; see task.log).
-const NODE_BUDGET = 8000000;
+// Node budget per cube, split across the three axes (tuned; see task.log).
+const AXIS_BUDGETS = [16000000, 10000000, 10000000];
+
+export function solveCube(facelets) {
+  let bestMoves = null;
+  for (let a = 0; a < ROTATIONS.length; a++) {
+    const rot = ROTATIONS[a];
+    const turned = a === 0 ? facelets : rotateFacelets(facelets, rot);
+    const maxLen = bestMoves === null ? 23 : bestMoves.length;
+    const got = solveCore(turned, AXIS_BUDGETS[a], maxLen);
+    if (got === null) continue;
+    // Map the moves back to the original frame: a move on new face f' is the
+    // same turn of old face piInv[f']; the power is unchanged.
+    const mapped = got.map((m) => rot.piInv[(m / 3) | 0] * 3 + (m % 3));
+    // Verify the mapped moves solve the ORIGINAL cube before trusting them.
+    const check = parseFacelets(facelets);
+    for (const m of mapped) applyMove(check, m);
+    if (!isSolved(check)) continue;
+    if (bestMoves === null || mapped.length < bestMoves.length) bestMoves = mapped;
+    passLog.push({ axis: a, nodesUsed: nodes, nodesP2: nodes2, found: mapped.length });
+  }
+  if (bestMoves === null) return '';
+  return bestMoves.map((m) => MOVE_NAMES[m]).join(' ');
+}
 
 // ------------------------------------------------------------------ driver
 function main() {

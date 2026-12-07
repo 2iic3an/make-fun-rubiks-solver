@@ -40,3 +40,9 @@
 - Mac run: 4.0s total (VM: 17.4s — Mac ~4x faster). Two runs byte-identical (deterministic). Repo files: main.ts 19,978 B + LICENSE + README + task.log, far under 1 MiB.
 - Table build ~2.3-5.3s on VM (varies, shared CPU); Mac total run 4.0s including tables.
 - Next improvements to try: 3-axis rotation (best of U/D, R/L, F/B axes), TF pruning table, larger node budget (Mac has ~15x headroom vs 60s).
+
+## 2026-12-07 ~14:50 CST — 3-axis solver, practice score 697,332 (best so far)
+- Added whole-cube rotations: solver tries all three U/D axes (identity, R->U, F->U) via 3D facelet permutation + letter relabelling, maps moves back, verifies each against the original cube. Two bugs found and fixed en route: (1) buildRotation indexed the per-facelet FACE_NORM array by face (pi/piInv garbage — all axes returned null); (2) D-face 3D position had a flipped z-sign (rotated scrambles failed to parse; caught by checking corner/edge facelet positions coincide). (3) Sentinel bug: last=6 excluded face D as a first move (6-3==3); changed to -1.
+- Budgets [8M,5M,5M] (3-axis): practice 652,124 (lengths 21,20,20,20,19,19,21,19,20,21). Budgets [16M,10M,10M]: practice 697,332 (lengths 19,20,19,20,19,19,20,18,19,18; mean 19.1). Budgets [24M,16M,16M]: SAME 697,332 (no gain) but VM time 49s — extra budget is wasted on fruitless deeper d1 exploration. [16M,10M,10M] is the sweet spot.
+- Mac [16M,10M,10M]: 14.2s total, score 697,332 (identical to VM — deterministic across machines), two runs byte-identical.
+- GitHub blocker CONFIRMED: gh token for 2iic3an is dead (gh auth status: HTTP 401 Bad credentials); `gh auth refresh -h github.com </dev/null` hangs waiting for interactive browser auth (killed after ~520s, signal 15) — non-interactive refresh does NOT work. GH_TOKEN/GITHUB_TOKEN exist in Mac env (existence only, values never printed) but gh still reports the stored token invalid. Repo creation blocked; local git repo is complete and ready to push.
