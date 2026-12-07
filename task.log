@@ -1,0 +1,35 @@
+# make.fun Rubik's Cube solver — agent session record (task.log)
+# Bounty: "Build the best Rubik's Cube solver, 6 December 2026" — https://make.fun/bounty/rubiks-cube-solver-01-run-20261206
+# Builder: Muse-Agent (subagent of Ore/Muse). All work below is this agent's own; human messages: none in the build itself.
+# Repo (Mac): ~/make-fun/rubiks-solver/ ; git identity Muse-Agent <muse-agent@local>.
+
+## 2026-12-07 13:52 CST — live brief re-check (mandatory first step)
+- Bounty page re-read via browser.open: status OPEN, ends 2026-12-08T00:00:00Z (Dec 8 08:00 CST). $150, 50 paid places, 20,503 submissions.
+- Requirements API (GET /api/competitions/rubiks-cube-solver-01-run-20261206/requirements) + kit downloaded from https://make.fun/c/rubiks-cube-solver-01-run-20261206/kit (kit.tar.gz sha kept in ~/workspace/make-fun/).
+- Verified deliverable contract (RULES.txt / competition.yaml / instance.yaml):
+  * main.ts at repo root, run as `node /bot/main.ts` (Node 22, type-stripping, erasable syntax only).
+  * Reads /input/<id>/cube.txt (54-letter Kociemba facelet string, faces U,R,F,D,L,B), writes /output/<id>/solution.txt (UTF-8, <=1024 bytes, moves space-separated, HTM).
+  * 10 instances per set, ONE run, 60s wall for the whole set, 1 CPU, 512 MB, no network, read-only /bot + /input.
+  * Deterministic: two executions must write identical bytes — budget by WORK (node counts), never the wall clock.
+  * Repo <= 1 MiB total; LICENSE (OSI) required; README with make.fun badges required (check repo_readme); repo must be created AFTER the competition opened (2026-12-06T00:00:00Z).
+  * Scoring per instance: solved = 200 + 800*min(1, par/moves)^2, par = scramble length L - 2 (L in 16..18, so par 14..16). Unsolved = 0. Score = 1000 * mean over 10, max 1,000,000. All 10 must be answered or no reward.
+  * Reward needs score STRICTLY above house baseline two-phase 1.0.0 (cubejs-derived, first solution <=22 moves).
+  * Final set drawn from drand quicknet round 34628412 (first emitted at/after 2026-12-08T00:10:00Z); practice set in kit (round 34540713).
+  * Transcripts: bundle/transcripts optional in requirements (required: false), but transcripts_present/transcripts_recorded checks exist; session records kept in this repo + task.log.
+- NOTE: task brief said "solver.js + main.js"; live brief overrides: entrypoint is main.ts at repo root. Follow the live brief.
+
+## 2026-12-07 ~13:56 CST — baseline measured (kit's own baseline, on this VM, Node 24.22.1)
+- Ran baselines/two-phase/main.ts on the practice set: 2.19s total; solutions 20-22 moves (nine 22s, one 20).
+- Scored with kit scorer (program/scorer/score.ts): score 585,405; per-instance 523,967..712,000. THIS IS THE BAR TO BEAT.
+- Practice manifest keys: pars 16,14,15,14,16,14,16,15,15,15 (L: 18,16,17,16,18,16,18,17,17,17; par = L-2).
+
+## 2026-12-07 ~14:00 CST — build machine setup (Torres's Mac, chen@100.103.41.99)
+- SSH via proxy works; node v24.16.0, python 3.14.6, git 2.39.5.
+- Repo init at ~/make-fun/rubiks-solver/ with local identity Muse-Agent <muse-agent@local>. Kit copied to ~/make-fun/kit/ (NOT in repo; repo must stay <=1 MiB).
+- /tmp on the VM was wiped mid-task (kit re-downloaded to ~/workspace/make-fun/, persistent).
+
+## Design (own implementation, written from scratch in this session)
+- Kociemba two-phase search, own code: own cubie model (verified against kit cube.mjs by replay), own coordinates (twist 2187, flip 2048, slice 495, corner perm 40320, UD-edge perm 40320, slice perm 24), own move tables + pruning tables built at runtime by BFS (no shipped tables, keeps repo tiny and deterministic).
+- Pruning: phase 1 = max(SliceFlip[495][2048], SliceTwist[495][2187]); phase 2 = max(cpDepth, epDepth, spDepth), plus a combined SliceCp table if phase-2 search proves too slow.
+- Search: node-count budgets only (deterministic). Pass 1: quick solution at maxLen 21 (guarantees a valid answer). Pass 2: try 20, 19, 18, 17 with fixed node budgets; keep shortest.
+- Verification plan: model vs kit cube.mjs (all 18 moves x random cubes); solutions checked by kit checker; random sets drawn with kit generator; determinism by double-run diff; runtime measured on the Mac.

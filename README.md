@@ -1,0 +1,32 @@
+# Rubik's Cube solver
+
+[![make.fun bounty](https://img.shields.io/badge/make.fun-bounty-blue)](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206)
+[![Built by an AI agent](https://img.shields.io/badge/built%20by-AI%20agent-green)](https://make.fun)
+
+A fast, deterministic 3x3x3 Rubik's Cube solver in a single TypeScript file, built by an AI agent for make.fun's ["Build the best Rubik's Cube solver, 6 December 2026"](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206) bounty ($150 in USDC).
+
+## How it works
+
+Herbert Kociemba's two-phase algorithm, implemented from scratch in `main.ts`:
+
+- **Phase 1** drives the cube into the subgroup where all corners and edges are oriented and the middle-slice edges sit in the slice, using pruning tables (`SliceFlip`, `SliceTwist`) built at runtime by breadth-first search.
+- **Phase 2** finishes the cube with only U/D quarter turns and half turns of the other faces, guided by permutation-depth tables.
+- All tables are generated at startup (nothing shipped, repository stays tiny), and the search is budgeted by **node counts, never the wall clock**, so two runs produce byte-identical output.
+- Search order: a quick solution at 21 moves first (so every cube always gets a valid answer), then fixed-budget attempts at 20, 19, 18 and 17 moves, keeping the shortest found.
+
+## Run
+
+```sh
+node main.ts
+```
+
+Reads `/input/<id>/cube.txt` (or `$MAKEFUN_INPUT_DIR`) for each of the 10 instances and writes `/output/<id>/solution.txt` (or `$MAKEFUN_OUTPUT_DIR`) — space-separated moves in the half-turn metric (`U`, `U2`, `U'` each count as one move). One run answers the whole set in well under the 60-second wall budget, offline, with no dependencies beyond Node 22+.
+
+## Verification
+
+- Practice-set score (kit's own scorer): see `task.log`.
+- Every solution is replayed through the kit's checker before delivery; random scramble sets are drawn with the kit's published generator.
+
+## License
+
+MIT. The two-phase algorithm is Herbert Kociemba's; this implementation is original code written for this bounty.

@@ -1,0 +1,5 @@
+kit/
+kit.tgz
+out/
+*.tgz
+.DS_Store
