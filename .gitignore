@@ -3,3 +3,6 @@ kit.tgz
 out/
 *.tgz
 .DS_Store
+out/
+out2/
+scores/

@@ -33,3 +33,10 @@
 - Pruning: phase 1 = max(SliceFlip[495][2048], SliceTwist[495][2187]); phase 2 = max(cpDepth, epDepth, spDepth), plus a combined SliceCp table if phase-2 search proves too slow.
 - Search: node-count budgets only (deterministic). Pass 1: quick solution at maxLen 21 (guarantees a valid answer). Pass 2: try 20, 19, 18, 17 with fixed node budgets; keep shortest.
 - Verification plan: model vs kit cube.mjs (all 18 moves x random cubes); solutions checked by kit checker; random sets drawn with kit generator; determinism by double-run diff; runtime measured on the Mac.
+
+## 2026-12-07 ~14:20 CST — first working solver (d1-loop two-phase), practice score 640,600
+- Rewrote search twice: (1) loose DFS with depth cap exploded (2M nodes, 208 G1 nodes, no solution) — diagnosed: h1 <= totalDepth-depth barely prunes. (2) IDA* phase 1 (threshold on depth+h1) found 21-move solutions fast (167k nodes) but improvement passes (D=20/19/18) failed even at 10M nodes — phase-1 tree at threshold 11 is ~1.4M+ nodes and yields few G1 nodes with short phase-2 completions. (3) Current: Kociemba/baseline structure — iterate phase-1 depth d1, phase 2 iterative-deepened on d2 from its lower bound, bestLen shrinks. Same pruning tables (my own code).
+- Practice set (10 cubes, kit scorer): score 640,600 vs house baseline 585,405 (+55,195). Lengths 21,20,20,21,19,21,21,19,20,21 (mean 20.4). All 10 solved, passed=1.
+- Mac run: 4.0s total (VM: 17.4s — Mac ~4x faster). Two runs byte-identical (deterministic). Repo files: main.ts 19,978 B + LICENSE + README + task.log, far under 1 MiB.
+- Table build ~2.3-5.3s on VM (varies, shared CPU); Mac total run 4.0s including tables.
+- Next improvements to try: 3-axis rotation (best of U/D, R/L, F/B axes), TF pruning table, larger node budget (Mac has ~15x headroom vs 60s).
