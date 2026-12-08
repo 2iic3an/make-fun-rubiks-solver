@@ -361,7 +361,11 @@ const BUDGET_EXCEEDED = new Error('node budget exceeded');
 let nodes = 0, nodes2 = 0, budget = 0;
 const path = new Int8Array(64); // phase-1 moves in [0..d1), phase-2 in [d1..d1+d2)
 let best = null, bestLen = 0;
-const epArr = new Array(12); // edge permutation, kept in place during phase 1
+// Edge permutation of the cube solveCore is working on. It is NOT maintained
+// during the phase-1 search (that cost two array rotations per node): the
+// (ep8, sp) coordinates are only needed at G1 leaves, where they are rebuilt
+// by replaying the short phase-1 path from here (see replayEp8Sp).
+let initEp = null;
 
 function h1(twist, flip, slice) {
   const a = SF[slice * 2048 + flip], b = ST[slice * 2187 + twist];
@@ -372,22 +376,22 @@ function h2(cp, ep8, sp) {
   return Math.max(a < 0 ? 99 : a, b < 0 ? 99 : b);
 }
 
-// Apply / undo a move on the in-place edge array (4-cycle rotation).
-function applyEp(m) {
-  const cyc = EDGE_CYCLE[(m / 3) | 0];
-  const times = (m % 3) + 1;
-  for (let k = 0; k < times; k++) {
-    const t0 = epArr[cyc[0]], t1 = epArr[cyc[1]], t2 = epArr[cyc[2]], t3 = epArr[cyc[3]];
-    epArr[cyc[0]] = t1; epArr[cyc[1]] = t2; epArr[cyc[2]] = t3; epArr[cyc[3]] = t0;
+// Rebuild the (ep8, sp) coordinates of the G1 state reached by the phase-1
+// path in path[0..d1): replay the path on a scratch copy of initEp. G1 leaves
+// are rare (a few thousand per axis run), so replaying beats maintaining the
+// edge array at every search node.
+function replayEp8Sp(d1) {
+  const ep = initEp.slice();
+  for (let i = 0; i < d1; i++) {
+    const m = path[i];
+    const cyc = EDGE_CYCLE[(m / 3) | 0];
+    const times = (m % 3) + 1;
+    for (let k = 0; k < times; k++) {
+      const t0 = ep[cyc[0]], t1 = ep[cyc[1]], t2 = ep[cyc[2]], t3 = ep[cyc[3]];
+      ep[cyc[0]] = t1; ep[cyc[1]] = t2; ep[cyc[2]] = t3; ep[cyc[3]] = t0;
+    }
   }
-}
-function unapplyEp(m) {
-  const cyc = EDGE_CYCLE[(m / 3) | 0];
-  const times = (m % 3) + 1;
-  for (let k = 0; k < times; k++) {
-    const t0 = epArr[cyc[0]], t1 = epArr[cyc[1]], t2 = epArr[cyc[2]], t3 = epArr[cyc[3]];
-    epArr[cyc[0]] = t3; epArr[cyc[1]] = t0; epArr[cyc[2]] = t1; epArr[cyc[3]] = t2;
-  }
+  return { ep8: ep8Of(ep), sp: spOf(ep) };
 }
 
 // Phase 2: depth-limited DFS to exactly `togo` moves left. Solved iff all three
@@ -410,7 +414,7 @@ function phase2(depth, togo, cp, ep8, sp, last) {
 // d2 runs up from its lower bound; the first that works is the shortest
 // completion for this d1, and it can only improve bestLen.
 function startPhase2(d1, cp) {
-  const ep8 = ep8Of(epArr), sp = spOf(epArr);
+  const { ep8, sp } = replayEp8Sp(d1);
   const d2min = h2(cp, ep8, sp);
   const last = d1 === 0 ? -1 : (path[d1 - 1] / 3) | 0;
   for (let d2 = d2min; d1 + d2 < bestLen; d2++) {
@@ -438,9 +442,7 @@ function phase1(depth, togo, twist, flip, slice, cp, last) {
     const f = (m / 3) | 0;
     if (f === last || last - f === 3) continue;
     path[depth] = m;
-    applyEp(m);
     phase1(depth + 1, togo - 1, TWIST_MOVE[twist * 18 + m], FLIP_MOVE[flip * 18 + m], SLICE_MOVE[slice * 18 + m], CP_MOVE[cp * 18 + m], f);
-    unapplyEp(m);
   }
 }
 
@@ -455,7 +457,7 @@ function solveCore(facelets, nodeBudget, maxLen) {
   if (cube === null) return null;
   nodes = 0; nodes2 = 0; budget = nodeBudget;
   best = null; bestLen = maxLen;
-  for (let i = 0; i < 12; i++) epArr[i] = cube.ep[i];
+  initEp = cube.ep.slice();
   const tw = twistOf(cube.co), fl = flipOf(cube.eo), sl = sliceOf(cube.ep), cp = cpOf(cube.cp);
   try {
     for (let d1 = 0; d1 < bestLen; d1++) {
@@ -473,20 +475,47 @@ function solveCore(facelets, nodeBudget, maxLen) {
   return best;
 }
 
-// Node budget per cube, split across the three axes (tuned; see task.log).
-const AXIS_BUDGETS = [16000000, 10000000, 10000000];
+// Invert a cube state (cubie model): the inverse permutation, corner twists
+// negated, edge flips kept. Solving the inverse cube and inverting the move
+// sequence solves the original — and the two-phase length of the inverse is
+// an independent draw, so its three axes are three more chances at a short
+// solution for the same node budget.
+function invertCube(c) {
+  const cp = new Array(8), co = new Array(8), ep = new Array(12), eo = new Array(12);
+  for (let i = 0; i < 8; i++) { cp[c.cp[i]] = i; co[c.cp[i]] = (3 - c.co[i]) % 3; }
+  for (let i = 0; i < 12; i++) { ep[c.ep[i]] = i; eo[c.ep[i]] = c.eo[i]; }
+  return { cp, co, ep, eo };
+}
+function invertFacelets(s) {
+  const c = parseFacelets(s);
+  if (c === null) return null;
+  return cubeToFacelets(invertCube(c));
+}
+// Invert one move: same face, quarter <-> counter-quarter, half unchanged.
+const invertMove = (m) => ((m / 3) | 0) * 3 + (2 - (m % 3));
+
+// Node budget per cube, split across six searches: three axes on the cube,
+// three axes on its inverse (tuned; see task.log).
+const AXIS_BUDGETS = [16000000, 10000000, 10000000, 12000000, 9000000, 9000000];
 
 export function solveCube(facelets) {
   let bestMoves = null;
-  for (let a = 0; a < ROTATIONS.length; a++) {
-    const rot = ROTATIONS[a];
-    const turned = a === 0 ? facelets : rotateFacelets(facelets, rot);
+  const invFacelets = invertFacelets(facelets);
+  for (let a = 0; a < 6; a++) {
+    const inv = a >= 3;
+    if (inv && invFacelets === null) continue;
+    const rot = ROTATIONS[a % 3];
+    const base = inv ? invFacelets : facelets;
+    const turned = a % 3 === 0 ? base : rotateFacelets(base, rot);
     const maxLen = bestMoves === null ? 23 : bestMoves.length;
     const got = solveCore(turned, AXIS_BUDGETS[a], maxLen);
     if (got === null) continue;
-    // Map the moves back to the original frame: a move on new face f' is the
-    // same turn of old face piInv[f']; the power is unchanged.
-    const mapped = got.map((m) => rot.piInv[(m / 3) | 0] * 3 + (m % 3));
+    // Map the moves back to the (possibly inverted) cube's frame: a move on
+    // new face f' is the same turn of old face piInv[f']; the power is unchanged.
+    let mapped = got.map((m) => rot.piInv[(m / 3) | 0] * 3 + (m % 3));
+    // An inverse-cube solution, reversed and inverted move by move, solves
+    // the original cube.
+    if (inv) mapped = mapped.reverse().map(invertMove);
     // Verify the mapped moves solve the ORIGINAL cube before trusting them.
     const check = parseFacelets(facelets);
     for (const m of mapped) applyMove(check, m);

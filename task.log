@@ -53,3 +53,25 @@
 - Budget scaling recap: [8,5,5]M -> 652,124; [16,10,10]M -> 697,332; [24,16,16]M -> 697,332 (no gain, VM 49s). [16,10,10]M is the sweet spot; the search has hit its structural ceiling, not a budget ceiling.
 - FINAL VERIFICATION (Mac, committed repo, 2026-12-07 ~15:05 CST): score 697,332, passed=1, answered=10/10; all solution.txt 48–55 bytes (limit 1024); runtime 14.8s/run (limit 60s); two runs byte-identical (deterministic); Node v24.16.0. Tracked repo 33,779 bytes (5 files), far under 1 MiB.
 - Remaining: GitHub repo creation is BLOCKED by the dead gh token (gh auth status: HTTP 401; non-interactive refresh hangs on browser auth — killed after ~520s). Local git repo at ~/make-fun/rubiks-solver is complete and ready to push; Torres must re-auth gh (or create the repo) to publish. Do NOT submit to make.fun (no account); prize claiming needs Torres.
+
+## 2026-12-08 optimization (agent session, for next Rubik run)
+- Goal: beat house baseline 837,237 (verified live leaderboard; the 838,982 on the
+  bounty page is ~1,745 high). Practice set was 697,332 (mean length 19.1).
+- Changes to main.ts only:
+  (a) Phase-1 hot loop no longer maintains the edge permutation array (applyEp/
+  unapplyEp per node removed); (ep8, sp) are rebuilt at G1 leaves by replaying
+  the short phase-1 path from the initial cube. ~2x node throughput.
+  (b) Six searches per cube instead of three: the three axes on the cube plus the
+  three axes on its inverse cube (invert the move sequence back; verified by
+  replay on the original cube). Inverse axes found the two biggest wins.
+  (c) Budgets retuned to [16M,10M,10M, 12M,9M,9M] nodes (orig axes, inverse axes).
+- Results (kit scorer, VM): practice 697,332 -> 716,323 (+18,991), 10/10 solved,
+  lengths 19,20,19,19,19,19,20,18,19,16 (mean 18.8), runtime 29.4 s (was 32.9 s).
+- Fresh random sets (5x10, kit generator, same sets for both versions):
+  baseline mean 705,075 -> optimized mean 735,279 (+30,204); every set improved,
+  50/50 solved both. Determinism: two runs byte-identical.
+- Discarded: bigger inverse budgets [12M,9M,9M] already saturate (identical
+  716,323 vs [8M,6M,6M]); U/D-first move ordering identical 716,323.
+- NOT over the line: 716,323 is 120,914 short of 837,237. The two-phase structure
+  caps at ~18-19 mean; reaching ~16.6 needs near-optimal solving, not more budget.
+  The submitted entry (commit 0fdd065a) is untouched; this commit is for the next run.
